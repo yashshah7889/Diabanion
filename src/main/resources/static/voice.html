@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DIABANION — Voice Interface</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #020c18;
+      --surface:  #051829;
+      --s2:       #071f35;
+      --accent:   #00b4d8;
+      --bright:   #00e5ff;
+      --dim:      rgba(0,180,216,0.12);
+      --green:    #00e676;
+      --amber:    #ffa726;
+      --red:      #ff1744;
+      --text:     #cae9ff;
+      --text-dim: #3d6e8a;
+      --border:   rgba(0,180,216,0.18);
+      --glow:     0 0 24px rgba(0,180,216,0.35);
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Scanline overlay ───────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ─────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.4);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-gem {
+      font-size: 1.4rem;
+      color: var(--accent);
+      animation: gem-pulse 3s ease-in-out infinite;
+    }
+    @keyframes gem-pulse {
+      0%,100% { opacity: 1; filter: drop-shadow(0 0 4px var(--accent)); }
+      50%      { opacity: 0.6; filter: drop-shadow(0 0 12px var(--bright)); }
+    }
+    .brand-name {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.25em;
+      color: var(--bright);
+      text-shadow: 0 0 20px rgba(0,229,255,0.5);
+    }
+    .brand-ver {
+      font-size: 0.6rem;
+      letter-spacing: 0.15em;
+      color: var(--text-dim);
+      margin-left: 2px;
+      align-self: flex-end;
+      margin-bottom: 2px;
+    }
+
+    #status-badge {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid;
+      transition: all 0.4s;
+    }
+    #status-badge.standby   { color: var(--text-dim); border-color: var(--text-dim); background: transparent; }
+    #status-badge.listening { color: var(--bright);   border-color: var(--bright);   background: rgba(0,229,255,0.1); box-shadow: 0 0 12px rgba(0,229,255,0.3); }
+    #status-badge.speaking  { color: var(--green);    border-color: var(--green);    background: rgba(0,230,118,0.1); }
+    #status-badge.processing{ color: var(--amber);    border-color: var(--amber);    background: rgba(255,167,38,0.1); animation: badge-blink 0.8s ease-in-out infinite; }
+    #status-badge.error     { color: var(--red);      border-color: var(--red);      background: rgba(255,23,68,0.1); }
+    @keyframes badge-blink {
+      0%,100% { opacity: 1; } 50% { opacity: 0.5; }
+    }
+
+    .header-actions { display: flex; gap: 12px; align-items: center; }
+    .hdr-btn {
+      background: var(--dim);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      letter-spacing: 0.08em;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+    .hdr-btn:hover { color: var(--text); border-color: var(--accent); background: rgba(0,180,216,0.15); }
+
+    /* ── Main layout ─────────────────────────────────── */
+    .layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      gap: 0;
+    }
+
+    /* ── Left panel — collected data ─────────────────── */
+    #data-panel {
+      width: 220px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      background: rgba(0,0,0,0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-title {
+      font-size: 0.58rem;
+      letter-spacing: 0.25em;
+      color: var(--text-dim);
+      padding: 12px 16px 8px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.2);
+    }
+    #data-items {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #data-items::-webkit-scrollbar { width: 3px; }
+    #data-items::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .data-row {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--dim);
+      border: 1px solid var(--border);
+      animation: row-in 0.3s ease;
+    }
+    @keyframes row-in {
+      from { opacity: 0; transform: translateX(-8px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .data-label { font-size: 0.6rem; color: var(--text-dim); letter-spacing: 0.1em; }
+    .data-val   { font-size: 0.82rem; color: var(--accent); font-weight: 600; }
+    .data-empty {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      font-style: italic;
+      padding: 20px 10px;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* ── Center — HUD ───────────────────────────────── */
+    #hud-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      position: relative;
+      overflow: hidden;
+      padding: 20px;
+    }
+
+    /* Background grid */
+    #hud-area::before {
+      content: '';
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,180,216,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,180,216,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ── Rings ─────────────────────────────────────── */
+    #hud-wrap {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid;
+      border-color: rgba(0,180,216,0.25);
+      transition: border-color 0.5s, box-shadow 0.5s;
+    }
+    .ring-a { width: 260px; height: 260px; animation: spin   22s linear infinite; }
+    .ring-b { width: 210px; height: 210px; animation: spin-r 16s linear infinite; }
+    .ring-c { width: 162px; height: 162px; animation: spin   11s linear infinite; }
+
+    /* ring segment marks */
+    .ring-a::before, .ring-b::before, .ring-c::before {
+      content: '';
+      position: absolute;
+      top: -3px; left: 50%;
+      transform: translateX(-50%);
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .ring-b::after {
+      content: '';
+      position: absolute;
+      bottom: -3px; left: 50%;
+      transform: translateX(-50%);
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+
+    @keyframes spin   { to { transform: rotate(360deg); } }
+    @keyframes spin-r { to { transform: rotate(-360deg); } }
+
+    /* State: listening */
+    #hud-wrap.listening .ring-a { border-color: rgba(0,229,255,0.5); box-shadow: 0 0 20px rgba(0,229,255,0.15); animation-duration: 8s; }
+    #hud-wrap.listening .ring-b { border-color: rgba(0,229,255,0.35); animation-duration: 5s; }
+    #hud-wrap.listening .ring-c { border-color: rgba(0,229,255,0.25); animation-duration: 3s; }
+
+    /* State: speaking */
+    #hud-wrap.speaking .ring-a { border-color: rgba(0,230,118,0.45); box-shadow: 0 0 20px rgba(0,230,118,0.15); }
+    #hud-wrap.speaking .ring-b { border-color: rgba(0,230,118,0.3); }
+    #hud-wrap.speaking .ring-c { border-color: rgba(0,230,118,0.2); }
+
+    /* State: processing */
+    #hud-wrap.processing .ring-a { border-color: rgba(255,167,38,0.5); animation-duration: 3s; }
+    #hud-wrap.processing .ring-b { border-color: rgba(255,167,38,0.4); animation-duration: 2s; }
+    #hud-wrap.processing .ring-c { border-color: rgba(255,167,38,0.3); animation-duration: 1.5s; }
+
+    /* ── Core ────────────────────────────────────────── */
+    #core {
+      width: 90px; height: 90px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #0a2540 0%, #020c18 70%);
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 0 4px rgba(0,180,216,0.08), inset 0 0 20px rgba(0,180,216,0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.5s;
+      animation: core-breathe 4s ease-in-out infinite;
+      position: relative;
+      z-index: 2;
+    }
+    @keyframes core-breathe {
+      0%,100% { box-shadow: 0 0 0 4px rgba(0,180,216,0.08), inset 0 0 20px rgba(0,180,216,0.12); }
+      50%      { box-shadow: 0 0 0 8px rgba(0,180,216,0.04), inset 0 0 30px rgba(0,180,216,0.2), 0 0 30px rgba(0,180,216,0.2); }
+    }
+
+    #hud-wrap.listening #core {
+      border-color: var(--bright);
+      box-shadow: 0 0 0 6px rgba(0,229,255,0.1), inset 0 0 30px rgba(0,229,255,0.2), 0 0 40px rgba(0,229,255,0.25);
+      animation: core-listen 1.2s ease-in-out infinite;
+    }
+    @keyframes core-listen {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(1.06); }
+    }
+
+    #hud-wrap.speaking #core {
+      border-color: var(--green);
+      box-shadow: 0 0 0 6px rgba(0,230,118,0.08), inset 0 0 30px rgba(0,230,118,0.18), 0 0 40px rgba(0,230,118,0.2);
+      animation: core-speak 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes core-speak {
+      from { transform: scale(1); }
+      to   { transform: scale(1.04); }
+    }
+
+    #hud-wrap.processing #core {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 6px rgba(255,167,38,0.08), inset 0 0 30px rgba(255,167,38,0.18), 0 0 40px rgba(255,167,38,0.2);
+      animation: core-process 0.4s linear infinite;
+    }
+    @keyframes core-process {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(0.97); }
+    }
+
+    #core-symbol {
+      font-size: 2rem;
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--accent);
+      transition: all 0.5s;
+      line-height: 1;
+      user-select: none;
+    }
+    #hud-wrap.listening  #core-symbol { color: var(--bright); text-shadow: 0 0 16px var(--bright); }
+    #hud-wrap.speaking   #core-symbol { color: var(--green);  text-shadow: 0 0 16px var(--green);  font-size: 1.6rem; }
+    #hud-wrap.processing #core-symbol { color: var(--amber);  text-shadow: 0 0 16px var(--amber);  }
+
+    /* ── Audio visualizer ───────────────────────────── */
+    #viz {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 32px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    #viz.active { opacity: 1; }
+
+    .vbar {
+      width: 4px;
+      background: var(--accent);
+      border-radius: 2px;
+      height: 4px;
+      box-shadow: 0 0 4px var(--accent);
+      transition: background 0.3s;
+    }
+    #viz.listening .vbar { animation: vbar-listen var(--d, 0.8s) ease-in-out infinite alternate; }
+    #viz.speaking  .vbar { animation: vbar-speak  var(--d, 0.5s) ease-in-out infinite alternate; background: var(--green); box-shadow: 0 0 4px var(--green); }
+
+    @keyframes vbar-listen {
+      from { height: 4px; }
+      to   { height: var(--h, 28px); }
+    }
+    @keyframes vbar-speak {
+      from { height: 6px; }
+      to   { height: var(--h, 28px); }
+    }
+
+    /* ── Question display ───────────────────────────── */
+    #question-wrap {
+      text-align: center;
+      max-width: 460px;
+      min-height: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #question-text {
+      font-size: 1.05rem;
+      color: var(--text);
+      line-height: 1.6;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      transition: opacity 0.3s;
+      min-height: 1.6em;
+    }
+
+    #heard-wrap {
+      min-height: 22px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #heard-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+    }
+    #heard-text {
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-style: italic;
+      max-width: 380px;
+    }
+
+    /* ── Commands hint ───────────────────────────────── */
+    #hint-bar {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .hint-chip {
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      border: 1px solid rgba(0,180,216,0.1);
+      padding: 3px 9px;
+      border-radius: 20px;
+      background: rgba(0,0,0,0.2);
+    }
+    .hint-chip span { color: var(--accent); }
+
+    /* ── Right panel — transcript ────────────────────── */
+    #transcript-panel {
+      width: 240px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--border);
+      background: rgba(0,0,0,0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #transcript-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #transcript-log::-webkit-scrollbar { width: 3px; }
+    #transcript-log::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .tx-line {
+      font-size: 0.73rem;
+      line-height: 1.5;
+      padding: 5px 9px;
+      border-radius: 5px;
+      animation: tx-in 0.25s ease;
+      border-left: 2px solid;
+    }
+    @keyframes tx-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .tx-ai   { color: #93c5fd; border-color: var(--accent); background: rgba(0,180,216,0.06); }
+    .tx-user { color: rgba(255,255,255,0.7); border-color: rgba(255,255,255,0.15); background: rgba(255,255,255,0.03); }
+    .tx-sys  { color: var(--text-dim); border-color: rgba(255,255,255,0.08); background: transparent; font-style: italic; font-size: 0.66rem; }
+    .tx-ok   { color: var(--green);   border-color: var(--green);  background: rgba(0,230,118,0.06); }
+    .tx-err  { color: var(--red);     border-color: var(--red);    background: rgba(255,23,68,0.06); }
+
+    .tx-who {
+      font-size: 0.58rem;
+      letter-spacing: 0.12em;
+      margin-bottom: 2px;
+      opacity: 0.6;
+    }
+
+    /* ── Boot overlay ────────────────────────────────── */
+    #boot-overlay {
+      position: fixed; inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 30px;
+      z-index: 200;
+      transition: opacity 0.8s;
+    }
+    #boot-overlay.hidden { opacity: 0; pointer-events: none; }
+
+    .boot-gem {
+      font-size: 4rem;
+      color: var(--accent);
+      animation: boot-gem 1s ease-in-out infinite alternate;
+      text-shadow: 0 0 40px var(--accent);
+    }
+    @keyframes boot-gem {
+      from { text-shadow: 0 0 20px var(--accent); }
+      to   { text-shadow: 0 0 60px var(--bright), 0 0 120px rgba(0,229,255,0.3); }
+    }
+    .boot-name {
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: 0.4em;
+      color: var(--bright);
+      text-shadow: 0 0 30px rgba(0,229,255,0.6);
+    }
+    .boot-sub {
+      font-size: 0.7rem;
+      letter-spacing: 0.3em;
+      color: var(--text-dim);
+    }
+    .boot-progress {
+      width: 200px;
+      height: 1px;
+      background: var(--border);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+    .boot-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--bright));
+      border-radius: 1px;
+      animation: boot-load 1.8s ease-in-out forwards;
+      box-shadow: 0 0 8px var(--bright);
+    }
+    @keyframes boot-load { from { width: 0%; } to { width: 100%; } }
+    .boot-log {
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      animation: boot-blink 0.8s ease-in-out infinite;
+    }
+    @keyframes boot-blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    .boot-start-btn {
+      padding: 12px 40px;
+      border: 1px solid var(--accent);
+      background: rgba(0,180,216,0.1);
+      color: var(--bright);
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      border-radius: 30px;
+      cursor: pointer;
+      transition: all 0.25s;
+      box-shadow: 0 0 20px rgba(0,180,216,0.2);
+      display: none;
+    }
+    .boot-start-btn:hover {
+      background: rgba(0,180,216,0.2);
+      box-shadow: 0 0 30px rgba(0,180,216,0.4);
+      transform: translateY(-2px);
+    }
+    .boot-compat {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      display: none;
+    }
+
+    /* ── Ripple effect when speaking ─────────────────── */
+    .ripple-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid;
+      pointer-events: none;
+      animation: ripple-out 2s ease-out forwards;
+    }
+    @keyframes ripple-out {
+      from { width: 90px; height: 90px; opacity: 0.6; margin: -45px; }
+      to   { width: 280px; height: 280px; opacity: 0; margin: -140px; }
+    }
+    .ripple-ring.speaking { border-color: rgba(0,230,118,0.4); }
+
+    @media (max-width: 700px) {
+      #data-panel, #transcript-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Boot Overlay ─────────────────────────────────────── -->
+<div id="boot-overlay">
+  <div class="boot-gem">◈</div>
+  <div class="boot-name">DIABANION</div>
+  <div class="boot-sub">DIABETES AI VOICE INTERFACE · v2.0</div>
+  <div class="boot-progress"><div class="boot-bar"></div></div>
+  <div class="boot-log" id="boot-log">INITIALISING SYSTEMS...</div>
+  <div class="boot-key-wrap" id="boot-key-wrap" style="display:none;flex-direction:column;align-items:center;gap:6px;">
+    <div style="font-size:0.6rem;letter-spacing:0.15em;color:var(--text-dim);">API KEY</div>
+    <input id="boot-api-key" type="password"
+      placeholder="enter api key"
+      style="background:rgba(0,180,216,0.08);border:1px solid var(--border);border-radius:6px;
+             padding:6px 14px;color:var(--text);font-size:0.8rem;letter-spacing:0.05em;
+             width:220px;text-align:center;outline:none;"
+      onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'" />
+  </div>
+  <button class="boot-start-btn" id="boot-start-btn" onclick="startSession()">ACTIVATE DIABANION</button>
+  <div class="boot-compat" id="boot-compat">⚠ Voice recognition requires Chrome or Edge on Android / Desktop.</div>
+</div>
+
+<!-- ── Main Interface ────────────────────────────────────── -->
+<header>
+  <div class="brand">
+    <span class="brand-gem">◈</span>
+    <span class="brand-name">DIABANION</span>
+    <span class="brand-ver">v2.0</span>
+  </div>
+  <div id="status-badge" class="standby">STANDBY</div>
+  <div class="header-actions">
+    <button class="hdr-btn" onclick="resetSession()">RESET</button>
+    <a href="/" class="hdr-btn">MAIN APP</a>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Left: session data -->
+  <aside id="data-panel">
+    <div class="panel-title">SESSION DATA</div>
+    <div id="data-items">
+      <div class="data-empty" id="data-empty">Awaiting input.<br>Data will appear here.</div>
+    </div>
+  </aside>
+
+  <!-- Center: HUD -->
+  <main id="hud-area">
+
+    <div id="hud-wrap" class="standby">
+      <div class="ring ring-a"></div>
+      <div class="ring ring-b"></div>
+      <div class="ring ring-c"></div>
+      <div id="core">
+        <div id="core-symbol">◈</div>
+      </div>
+    </div>
+
+    <!-- Audio visualizer -->
+    <div id="viz">
+      <div class="vbar" style="--d:0.7s;--h:10px"></div>
+      <div class="vbar" style="--d:0.5s;--h:22px"></div>
+      <div class="vbar" style="--d:0.9s;--h:28px"></div>
+      <div class="vbar" style="--d:0.6s;--h:18px"></div>
+      <div class="vbar" style="--d:0.8s;--h:26px"></div>
+      <div class="vbar" style="--d:0.55s;--h:14px"></div>
+      <div class="vbar" style="--d:0.75s;--h:24px"></div>
+      <div class="vbar" style="--d:0.65s;--h:20px"></div>
+      <div class="vbar" style="--d:0.85s;--h:12px"></div>
+      <div class="vbar" style="--d:0.5s;--h:28px"></div>
+    </div>
+
+    <!-- Question / what Dayiben is saying -->
+    <div id="question-wrap">
+      <div id="question-text"></div>
+      <div id="heard-wrap">
+        <div id="heard-label">HEARD</div>
+        <div id="heard-text">—</div>
+      </div>
+    </div>
+
+    <!-- Command hints -->
+    <div id="hint-bar">
+      <div class="hint-chip">Say <span>"cancel"</span> to return to menu</div>
+      <div class="hint-chip">Say <span>"repeat"</span> to hear again</div>
+      <div class="hint-chip">Say <span>"skip"</span> for optional fields</div>
+    </div>
+
+  </main>
+
+  <!-- Right: transcript log -->
+  <aside id="transcript-panel">
+    <div class="panel-title">TRANSCRIPT</div>
+    <div id="transcript-log"></div>
+  </aside>
+
+</div><!-- /.layout -->
+
+<script>
+'use strict';
+
+// ── API ──────────────────────────────────────────────────────
+let _apiKey = 'diabetes-local-dev-key'; // default; overridden by boot screen input
+
+function getApiKey() {
+  const input = document.getElementById('boot-api-key');
+  return (input && input.value.trim()) ? input.value.trim() : _apiKey;
+}
+
+async function api(method, path, body) {
+  try {
+    const opts = {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': getApiKey() }
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const res  = await fetch(path, opts);
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, data: { error: e.message } };
+  }
+}
+
+// ── State ────────────────────────────────────────────────────
+const S = {
+  phase:    'BOOT',
+  flow:     null,
+  step:     0,
+  retries:  0,
+  userId:   null,
+  userName: null,
+  data:     {},
+};
+
+// ── Speech ───────────────────────────────────────────────────
+const SRCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null;
+let listenCb = null;
+let speaking = false;
+
+function speak(text, then) {
+  return new Promise(resolve => {
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+
+    // Pick a clear, slightly authoritative voice
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(v =>
+      /google uk english male|microsoft george|microsoft ryan|daniel|reed/i.test(v.name)
+    ) || voices.find(v => /en[-_](gb|au|us)/i.test(v.lang) && !v.name.toLowerCase().includes('female'))
+      || voices[0];
+    if (preferred) utt.voice = preferred;
+
+    utt.rate  = 0.92;
+    utt.pitch = 0.88;
+    utt.volume = 1.0;
+
+    utt.onstart = () => {
+      speaking = true;
+      setHudState('speaking');
+      setQuestion(text);
+    };
+    utt.onend = utt.onerror = () => {
+      speaking = false;
+      setHudState('standby');
+      resolve();
+      if (then) then();
+    };
+
+    speechSynthesis.speak(utt);
+  });
+}
+
+function listen(cb) {
+  if (!SRCtor) return;
+  if (recog) { try { recog.stop(); } catch(e){} }
+
+  recog = new SRCtor();
+  recog.lang = 'en-US';
+  recog.continuous = false;
+  recog.interimResults = false;
+  recog.maxAlternatives = 1;
+
+  listenCb = cb;
+
+  recog.onresult = e => {
+    const t = e.results[0][0].transcript.trim();
+    setHeard(t);
+    txUser(t);
+    if (listenCb) { const fn = listenCb; listenCb = null; fn(t); }
+  };
+  recog.onerror = err => {
+    if (err.error === 'no-speech') {
+      S.retries++;
+      if (S.retries >= 3) {
+        setHudState('standby');
+        S.retries = 0;
+        if (listenCb) listenCb('__timeout__');
+      } else {
+        recog.start();
+      }
+    } else {
+      setHudState('error');
+      if (listenCb) { const fn = listenCb; listenCb = null; fn('__error__'); }
+    }
+  };
+  recog.onstart = () => setHudState('listening');
+  recog.onend   = () => { if (listenCb) { setHudState('standby'); } };
+
+  setTimeout(() => { try { recog.start(); } catch(e){} }, 250);
+}
+
+function stopListening() {
+  listenCb = null;
+  if (recog) { try { recog.abort(); } catch(e){} recog = null; }
+}
+
+// ── Parse Utilities ──────────────────────────────────────────
+const WORD_NUM = {
+  zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9,
+  ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15,
+  sixteen:16, seventeen:17, eighteen:18, nineteen:19, twenty:20,
+  thirty:30, forty:40, fifty:50, sixty:60, seventy:70, eighty:80, ninety:90,
+  hundred:100, a:1, an:1, half:0.5
+};
+
+function wordToNum(w) {
+  return WORD_NUM[w.toLowerCase().replace(/[^a-z]/g,'')] ?? null;
+}
+
+function parseNum(text) {
+  const tl = text.toLowerCase().trim();
+  if (/^(skip|no|none|n\/a|nothing)$/i.test(tl)) return '__skip__';
+
+  // Extract plain number (e.g. "8.2", "12", "4.5 units")
+  const m = tl.match(/(\d+\.?\d*)/);
+  if (m) return parseFloat(m[1]);
+
+  // "eight point two" / "eight and a half"
+  const pt = tl.match(/(\w+)\s+(?:point|\.)\s+(\w+)/);
+  if (pt) {
+    const a = wordToNum(pt[1]), b = wordToNum(pt[2]);
+    if (a !== null && b !== null) return parseFloat(`${a}.${b}`);
+  }
+
+  // Single word number
+  const words = tl.split(/\s+/);
+  const n = wordToNum(words[0]);
+  if (n !== null) return n;
+
+  return null;
+}
+
+function parseBool(text) {
+  const tl = text.toLowerCase();
+  if (/\b(yes|yeah|yep|yup|did|had|true|correct|right|definitely|absolutely)\b/.test(tl)) return true;
+  if (/\b(no|nope|nah|didn't|did not|none|negative|false|not really)\b/.test(tl)) return false;
+  return null;
+}
+
+function parseText(text) {
+  const tl = text.trim().toLowerCase();
+  if (/^(skip|pass|next|nothing|no|none)$/.test(tl)) return '__skip__';
+  return text.trim();
+}
+
+function parseTag(text) {
+  const tl = text.toLowerCase();
+  if (/post|after|ate|eaten|just had|following/.test(tl)) return 'POST_MEAL';
+  if (/fast|fasting|woke|morning|empty/.test(tl))         return 'FASTING';
+  if (/pre|before|about to|prior|planning/.test(tl))      return 'PRE_MEAL';
+  return null;
+}
+
+function parseMealType(text) {
+  const tl = text.toLowerCase();
+  if (/breakfast|morning/.test(tl)) return 'BREAKFAST';
+  if (/lunch|midday|noon/.test(tl)) return 'LUNCH';
+  if (/dinner|supper|evening/.test(tl)) return 'DINNER';
+  if (/snack|small|light|treat/.test(tl)) return 'SNACK';
+  return null;
+}
+
+function parseContext(text) {
+  const tl = text.toLowerCase();
+  if (/sleep|bed|bedtime|going to sleep|night|about to sleep/.test(tl)) return 'BEDTIME';
+  if (/already|ate|eaten|just (had|ate|eaten)|finished|post|after/.test(tl)) return 'POST_MEAL';
+  if (/plan|about|going to|will|haven't|not yet|before|pre/.test(tl)) return 'PRE_MEAL';
+  return null;
+}
+
+function parseInsulinType(text) {
+  const tl = text.toLowerCase();
+  if (/rapid|fast|quick|bolus|short/.test(tl)) return 'RAPID';
+  if (/long|slow|basal|background|24|lantus|toujeo/.test(tl)) return 'LONG_ACTING';
+  return null;
+}
+
+function parseMealTime(text) {
+  const tl = text.toLowerCase();
+  if (/now|just|current|this moment|just now/.test(tl)) return null; // null = use server time
+  const m = tl.match(/(\d{1,2})[:\.]?(\d{0,2})\s*(am|pm)?/i);
+  if (m) {
+    let h = parseInt(m[1]);
+    const min = m[2] ? parseInt(m[2]) : 0;
+    if (m[3] && m[3].toLowerCase() === 'pm' && h < 12) h += 12;
+    if (m[3] && m[3].toLowerCase() === 'am' && h === 12) h = 0;
+    const now = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(h)}:${pad(min)}:00`;
+  }
+  return null;
+}
+
+// ── Flow Definitions ─────────────────────────────────────────
+// Each step: { id, ask(name,data), parse, optional, skip_if(data), confirm, action }
+
+const FLOWS = {
+
+  NIGHT: [
+    {
+      id: 'wakeUpGlucose',
+      ask: (n) => `What was your wake-up glucose this morning, ${n}?`,
+      parse: parseNum,
+      label: 'Wake-up glucose', unit: 'mmol/L',
+      confirm: v => `${v} millimoles.`
+    },
+    {
+      id: 'hadNightLow',
+      ask: () => 'Did you experience any low glucose during the night?',
+      parse: parseBool,
+      label: 'Night low',
+      confirm: v => v ? 'Night low confirmed.' : 'Good, no night lows.'
+    },
+    {
+      id: 'nightLowValue',
+      ask: () => 'What was the lowest value you reached?',
+      parse: parseNum,
+      label: 'Night low value', unit: 'mmol/L',
+      skip_if: d => !d.hadNightLow,
+      confirm: v => `Lowest point — ${v} millimoles. Noted.`
+    },
+    {
+      id: 'hadNightHigh',
+      ask: () => 'Did your glucose go high at any point overnight?',
+      parse: parseBool,
+      label: 'Night high',
+      confirm: v => v ? 'Night high recorded.' : 'No overnight high. Good.'
+    },
+    {
+      id: 'nightHighValue',
+      ask: () => 'What was the highest value you reached?',
+      parse: parseNum,
+      label: 'Night high value', unit: 'mmol/L',
+      skip_if: d => !d.hadNightHigh,
+      confirm: v => `Highest point was ${v} millimoles.`
+    },
+    {
+      id: 'numberOfWakeUps',
+      ask: () => 'How many times did you check or wake up? Say zero if none.',
+      parse: parseNum,
+      label: 'Night wake-ups', unit: 'times',
+      optional: true
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any notes about last night? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_save', action: 'saveNightLog' }
+  ],
+
+  GLUCOSE: [
+    {
+      id: 'glucoseValue',
+      ask: () => 'What is your current glucose reading, in millimoles per litre?',
+      parse: parseNum,
+      label: 'Glucose', unit: 'mmol/L',
+      confirm: v => `${v} millimoles per litre. Noted.`
+    },
+    {
+      id: 'readingTag',
+      ask: () => 'How should I tag this? Say before a meal, after a meal, or fasting.',
+      parse: parseTag,
+      label: 'Tag',
+      confirm: v => `${v.replace('_',' ').toLowerCase()}.`
+    },
+    {
+      id: 'readingTime',
+      ask: () => 'Was this taken just now, or at a different time? Say now, or give me the hour.',
+      parse: parseMealTime,
+      label: 'Reading time',
+      optional: true
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any notes? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_save', action: 'saveGlucose' }
+  ],
+
+  MEAL: [
+    {
+      id: 'mealType',
+      ask: () => 'What meal is this — breakfast, lunch, dinner, or a snack?',
+      parse: parseMealType,
+      label: 'Meal type',
+      confirm: v => `${v.toLowerCase()}.`
+    },
+    {
+      id: 'mealName',
+      ask: () => 'What did you eat? Describe the meal.',
+      parse: parseText, label: 'Meal'
+    },
+    {
+      id: 'carbsGrams',
+      ask: () => 'Roughly how many grams of carbohydrates? Say skip if unsure.',
+      parse: parseNum, label: 'Carbs', unit: 'g', optional: true
+    },
+    {
+      id: 'proteinGrams',
+      ask: () => 'And grams of protein? Say skip if unsure.',
+      parse: parseNum, label: 'Protein', unit: 'g', optional: true
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any notes? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_save', action: 'saveMeal' }
+  ],
+
+  INSULIN: [
+    {
+      id: 'units',
+      ask: () => 'How many units did you administer?',
+      parse: parseNum, label: 'Units', unit: 'units',
+      confirm: v => `${v} units.`
+    },
+    {
+      id: 'insulinType',
+      ask: () => 'Was this rapid-acting or long-acting insulin?',
+      parse: parseInsulinType, label: 'Insulin type',
+      confirm: v => `${v.replace('_',' ').toLowerCase()}.`
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any notes? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_save', action: 'saveInsulin' }
+  ],
+
+  AI: [
+    {
+      id: 'mealContext',
+      ask: (n) => `Of course, ${n}. Is this before a meal you are planning, after a meal you have just eaten, or a bedtime check?`,
+      parse: parseContext, label: 'Context',
+      confirm: v => v === 'BEDTIME' ? 'Bedtime check.' : v === 'POST_MEAL' ? 'Post-meal analysis.' : 'Pre-meal planning.'
+    },
+    {
+      id: 'mealType',
+      ask: () => 'What type of meal — breakfast, lunch, dinner, or a snack?',
+      parse: parseMealType, label: 'Meal type',
+      skip_if: d => d.mealContext === 'BEDTIME'
+    },
+    {
+      id: 'mealDescription',
+      ask: (n, d) => d.mealContext === 'POST_MEAL'
+        ? 'What did you eat? Describe it briefly.'
+        : d.mealContext === 'BEDTIME'
+          ? 'What was your last meal, or any snack you are considering?'
+          : 'What are you planning to eat?',
+      parse: parseText, label: 'Description'
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any additional notes for the analysis? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_ai', action: 'getAiAdvice' }
+  ],
+
+  BEDTIME: [
+    {
+      id: 'bedtimeGlucose',
+      ask: (n) => `Let us check your bedtime safety, ${n}. What is your current glucose reading?`,
+      parse: parseNum, label: 'Bedtime glucose', unit: 'mmol/L',
+      confirm: v => `${v} millimoles at bedtime.`
+    },
+    {
+      id: 'lastMealInfo',
+      ask: () => 'What did you have for your last meal? Or say skip if it is already logged.',
+      parse: parseText, label: 'Last meal', optional: true
+    },
+    {
+      id: 'notes',
+      ask: () => 'Any notes before I run the analysis? Say skip to continue.',
+      parse: parseText, label: 'Notes', optional: true
+    },
+    { id: '_bedtime', action: 'getBedtimeAdvice' }
+  ]
+};
+
+// ── Intent Detection ─────────────────────────────────────────
+const INTENTS = [
+  { flow: 'NIGHT',   rx: /morning|night log|log night|woke up|wake.?up|check.?in|overnight/i,     label: 'morning check-in'    },
+  { flow: 'GLUCOSE', rx: /glucose|blood.?sugar|reading|sugar level|sugar is|mmol/i,               label: 'glucose reading'     },
+  { flow: 'MEAL',    rx: /meal|food|ate|eating|lunch|breakfast|dinner|snack|i had|i ate/i,        label: 'meal log'            },
+  { flow: 'AI',      rx: /advice|suggest|help|what should|recommend|analyse|analyze|analysis/i,   label: 'AI advice'           },
+  { flow: 'INSULIN', rx: /insulin|injection|dose|units|injected/i,                                label: 'insulin dose'        },
+  { flow: 'BEDTIME', rx: /sleep|bed|bedtime|going to sleep|night check|about to sleep/i,          label: 'bedtime check'       },
+];
+
+// ── UI Helpers ───────────────────────────────────────────────
+const $  = id => document.getElementById(id);
+const hw = () => $('hud-wrap');
+
+function setHudState(state) {
+  const wrap = hw();
+  wrap.className = state;
+  $('status-badge').className = state;
+  $('status-badge').textContent = {
+    standby: 'ONLINE', listening: 'LISTENING',
+    speaking: 'SPEAKING', processing: 'PROCESSING', error: 'ERROR'
+  }[state] || state.toUpperCase();
+
+  const viz = $('viz');
+  viz.className = 'viz';
+  if (state === 'listening' || state === 'speaking') {
+    viz.classList.add('active', state);
+    $('core-symbol').textContent = state === 'listening' ? '◎' : '◉';
+  } else if (state === 'processing') {
+    viz.classList.add('active');
+    $('core-symbol').textContent = '◌';
+  } else {
+    $('core-symbol').textContent = '◈';
+  }
+}
+
+function setQuestion(text) {
+  $('question-text').textContent = text;
+}
+
+function setHeard(text) {
+  $('heard-text').textContent = '"' + text + '"';
+}
+
+function txLog(type, who, text) {
+  const log = $('transcript-log');
+  const line = document.createElement('div');
+  line.className = 'tx-line tx-' + type;
+  line.innerHTML = `<div class="tx-who">${who}</div>${text}`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+function txAI(t)   { txLog('ai',   'DIABANION', t); }
+function txUser(t) { txLog('user', 'YOU',     t); }
+function txSys(t)  { txLog('sys',  'SYSTEM',  t); }
+function txOk(t)   { txLog('ok',   'SYSTEM',  t); }
+function txErr(t)  { txLog('err',  'ERROR',   t); }
+
+function addDataRow(label, value, unit) {
+  $('data-empty') && ($('data-empty').remove());
+  const existing = $('dr-' + label);
+  if (existing) { existing.querySelector('.data-val').textContent = value + (unit ? ' ' + unit : ''); return; }
+  const row = document.createElement('div');
+  row.className = 'data-row';
+  row.id = 'dr-' + label;
+  row.innerHTML = `<div class="data-label">${label.toUpperCase()}</div><div class="data-val">${value}${unit ? ' ' + unit : ''}</div>`;
+  $('data-items').appendChild(row);
+}
+
+function clearDataPanel() {
+  $('data-items').innerHTML = '<div class="data-empty" id="data-empty">Awaiting input.<br>Data will appear here.</div>';
+}
+
+function spawnRipple() {
+  const wrap = $('hud-wrap');
+  const r = document.createElement('div');
+  r.className = 'ripple-ring speaking';
+  wrap.appendChild(r);
+  setTimeout(() => r.remove(), 2100);
+}
+
+// ── Step Runner ──────────────────────────────────────────────
+let currentSteps = [];
+let stepIdx = 0;
+
+async function runStep() {
+  if (stepIdx >= currentSteps.length) return;
+  const step = currentSteps[stepIdx];
+
+  // Skip?
+  if (step.skip_if && step.skip_if(S.data)) {
+    stepIdx++;
+    runStep();
+    return;
+  }
+
+  // Action step?
+  if (step.action) {
+    await ACTIONS[step.action]();
+    return;
+  }
+
+  S.retries = 0;
+  const q = step.ask(S.userName, S.data);
+  txAI(q);
+  await speak(q);
+  listen(handleAnswer);
+}
+
+async function handleAnswer(raw) {
+  const step = currentSteps[stepIdx];
+  const tl = (raw || '').toLowerCase().trim();
+
+  // Timeout / error
+  if (raw === '__timeout__' || raw === '__error__') {
+    S.retries++;
+    if (S.retries >= 3) {
+      if (step.optional) {
+        S.data[step.id] = null;
+        stepIdx++;
+        await runStep();
+      } else {
+        await speak('I did not catch that. Let me ask again.');
+        listen(handleAnswer);
+      }
+    } else {
+      await speak('I did not hear anything. Go ahead.');
+      listen(handleAnswer);
+    }
+    return;
+  }
+
+  // Universal commands
+  if (/^(cancel|stop|abort|never mind|exit|menu|go back)/.test(tl)) {
+    await speak('Understood. Returning to the main menu.');
+    txSys('Session cancelled — back to menu.');
+    enterMenu();
+    return;
+  }
+  if (/^(repeat|again|pardon|what was that|say that again)/.test(tl)) {
+    const q = step.ask(S.userName, S.data);
+    txAI(q);
+    await speak(q);
+    listen(handleAnswer);
+    return;
+  }
+  if (/^(help|what can i say|options)/.test(tl)) {
+    await speak('You can answer the question, say skip for optional fields, cancel to return to the menu, or repeat to hear the question again.');
+    listen(handleAnswer);
+    return;
+  }
+
+  // Skip optional
+  if (step.optional && /^(skip|pass|next|no|none|nothing|not sure|don't know)/.test(tl)) {
+    S.data[step.id] = null;
+    txSys('Skipped.');
+    stepIdx++;
+    await runStep();
+    return;
+  }
+
+  // Parse
+  const val = step.parse(raw);
+
+  if (val === null) {
+    S.retries++;
+    const retryLines = [
+      `I did not quite get that. Could you say it again?`,
+      `Apologies — still not clear. Try again, please.`,
+      `One more try.`
+    ];
+    if (S.retries >= 3) {
+      if (step.optional) {
+        txSys('Skipping after failed attempts.');
+        S.data[step.id] = null;
+        stepIdx++;
+        await runStep();
+      } else {
+        S.retries = 0;
+        const q = step.ask(S.userName, S.data);
+        await speak('Let me rephrase. ' + q);
+        listen(handleAnswer);
+      }
+      return;
+    }
+    await speak(retryLines[S.retries - 1]);
+    listen(handleAnswer);
+    return;
+  }
+
+  // Skip sentinel from parser
+  if (val === '__skip__') {
+    S.data[step.id] = null;
+    txSys('Skipped.');
+    stepIdx++;
+    await runStep();
+    return;
+  }
+
+  // Store
+  S.data[step.id] = val;
+
+  // Show in data panel
+  const display = typeof val === 'boolean' ? (val ? 'Yes' : 'No')
+                : typeof val === 'string'  ? val.replace(/_/g,' ')
+                : val;
+  addDataRow(step.label || step.id, display, step.unit);
+
+  // Confirm (only for defined confirm steps)
+  if (step.confirm) {
+    await speak(step.confirm(val));
+  }
+
+  stepIdx++;
+  await runStep();
+}
+
+// ── Flow Actions ─────────────────────────────────────────────
+const ACTIONS = {
+
+  async saveNightLog() {
+    setHudState('processing');
+    setQuestion('Saving your night log…');
+    txSys('Saving night log…');
+    spawnRipple();
+
+    const body = {
+      userId:          Number(S.userId),
+      wakeUpGlucose:   S.data.wakeUpGlucose,
+      hadNightLow:     S.data.hadNightLow   || false,
+      nightLowValue:   S.data.nightLowValue || null,
+      hadNightHigh:    S.data.hadNightHigh  || false,
+      nightHighValue:  S.data.nightHighValue || null,
+      numberOfWakeUps: S.data.numberOfWakeUps || 0,
+      notes:           S.data.notes || null,
+    };
+    const res = await api('POST', '/night-log', body);
+    if (res.ok) {
+      txOk('Night log saved.');
+      await speak(`Your overnight data has been recorded, ${S.userName}. Consistency in morning logs is what powers the prediction engine over time.`);
+    } else {
+      txErr('Failed: ' + JSON.stringify(res.data));
+      await speak('There was a problem saving your night log. Please check the connection and try again.');
+    }
+    await offerMoreHelp();
+  },
+
+  async saveGlucose() {
+    setHudState('processing');
+    setQuestion('Saving glucose reading…');
+    txSys('Saving glucose reading…');
+    spawnRipple();
+
+    const body = {
+      userId:       Number(S.userId),
+      glucoseValue: S.data.glucoseValue,
+      readingTag:   S.data.readingTag   || 'PRE_MEAL',
+      readingTime:  S.data.readingTime  || null,
+      notes:        S.data.notes        || null,
+    };
+    const res = await api('POST', '/glucose-readings', body);
+    if (res.ok) {
+      const status = res.data.glucoseStatus || '';
+      const statusMsg = status === 'LOW' ? 'That is on the lower side — keep an eye on it.'
+                      : status === 'HIGH' ? 'That is elevated. Noted for the AI analysis.'
+                      : 'That is in a good range.';
+      txOk('Glucose reading saved.');
+      await speak(`${S.data.glucoseValue} millimoles logged. ${statusMsg}`);
+    } else {
+      txErr('Failed: ' + JSON.stringify(res.data));
+      await speak('I was unable to save that reading. Please try again.');
+    }
+    await offerMoreHelp();
+  },
+
+  async saveMeal() {
+    setHudState('processing');
+    setQuestion('Logging meal…');
+    txSys('Logging meal…');
+    spawnRipple();
+
+    const body = {
+      userId:       Number(S.userId),
+      mealName:     S.data.mealName,
+      mealType:     S.data.mealType || 'LUNCH',
+      carbsGrams:   S.data.carbsGrams   || null,
+      proteinGrams: S.data.proteinGrams || null,
+      notes:        S.data.notes        || null,
+    };
+    const res = await api('POST', '/meals', body);
+    if (res.ok) {
+      txOk('Meal logged.');
+      const carbNote = S.data.carbsGrams ? ` ${S.data.carbsGrams} grams of carbs recorded.` : '';
+      await speak(`Your ${(S.data.mealType||'').toLowerCase()} has been logged.${carbNote} This data will inform future AI analysis.`);
+    } else {
+      txErr('Failed: ' + JSON.stringify(res.data));
+      await speak('I could not save the meal. Please try again.');
+    }
+    await offerMoreHelp();
+  },
+
+  async saveInsulin() {
+    setHudState('processing');
+    setQuestion('Logging insulin dose…');
+    txSys('Logging insulin…');
+    spawnRipple();
+
+    const body = {
+      userId:      Number(S.userId),
+      units:       S.data.units,
+      insulinType: S.data.insulinType || 'RAPID',
+      notes:       S.data.notes || null,
+    };
+    const res = await api('POST', '/insulin-doses', body);
+    if (res.ok) {
+      txOk('Insulin logged.');
+      await speak(`${S.data.units} units of ${(S.data.insulinType||'rapid').replace('_',' ').toLowerCase()} insulin recorded. I have that on file for the hypo risk calculation.`);
+    } else {
+      txErr('Failed: ' + JSON.stringify(res.data));
+      await speak('There was an issue saving the insulin dose. Please try again.');
+    }
+    await offerMoreHelp();
+  },
+
+  async getAiAdvice() {
+    setHudState('processing');
+    setQuestion('Connecting to analysis module…');
+    txSys('Requesting AI analysis…');
+    spawnRipple();
+
+    const mealType = S.data.mealType || 'LUNCH';
+    const body = {
+      userId:          Number(S.userId),
+      mealContext:     S.data.mealContext || 'PRE_MEAL',
+      mealType:        mealType,
+      mealDescription: S.data.mealDescription || '',
+      notes:           S.data.notes || null,
+    };
+    const res = await api('POST', '/ai-suggest', body);
+    if (res.ok) {
+      const d = res.data;
+      const risk = d.hypoRiskLevel ? ` Hypo risk is currently ${d.hypoRiskLevel.replace('_',' ').toLowerCase()} — score ${d.hypoRiskScore} out of 100.` : '';
+      txOk(`AI response received. Tokens: ${d.inputTokensUsed} in / ${d.outputTokensUsed} out`);
+
+      if (d.exerciseAlert) {
+        txLog('err', 'EXERCISE ALERT', d.exerciseAlert);
+        await speak('Exercise alert: ' + d.exerciseAlert);
+        await delay(400);
+      }
+
+      spawnRipple();
+      txAI(d.advice);
+      await speak(`Analysis complete.${risk} Here is your personalised assessment. ` + d.advice);
+    } else {
+      txErr('AI call failed: ' + JSON.stringify(res.data));
+      await speak('I was unable to reach the analysis module. Please check your connection and try again.');
+    }
+    await offerMoreHelp();
+  },
+
+  async getBedtimeAdvice() {
+    setHudState('processing');
+    setQuestion('Running sleep safety analysis…');
+    txSys('Saving bedtime log + requesting AI…');
+    spawnRipple();
+
+    // Save bedtime log first
+    const logBody = {
+      userId:         Number(S.userId),
+      bedtimeGlucose: S.data.bedtimeGlucose,
+      notes:          S.data.notes || null,
+    };
+    const logRes = await api('POST', '/bedtime-log', logBody);
+    if (!logRes.ok) {
+      txErr('Bedtime log failed: ' + JSON.stringify(logRes.data));
+      await speak('I could not save the bedtime record. Please try again.');
+      await offerMoreHelp();
+      return;
+    }
+    txOk('Bedtime log saved.');
+
+    // Auto-filled data notice
+    if (logRes.data.mealAutoFilled) {
+      const mins = logRes.data.minutesSinceLastMeal;
+      const h = Math.floor(mins / 60), m = mins % 60;
+      const timeStr = h > 0 ? `${h} hour${h>1?'s':''} and ${m} minutes` : `${m} minutes`;
+      await speak(`I automatically pulled your last meal data. It was logged ${timeStr} ago.`);
+    }
+
+    // Now get AI advice
+    const aiBody = {
+      userId:          Number(S.userId),
+      mealContext:     'BEDTIME',
+      mealType:        'DINNER',
+      mealDescription: S.data.lastMealInfo || 'Bedtime check',
+      notes:           S.data.notes || null,
+    };
+    const aiRes = await api('POST', '/ai-suggest', aiBody);
+    if (aiRes.ok) {
+      const d = aiRes.data;
+      txOk(`Bedtime analysis complete. Tokens: ${d.inputTokensUsed} in / ${d.outputTokensUsed} out`);
+      spawnRipple();
+      txAI(d.advice);
+      await speak(`Sleep safety analysis complete, ${S.userName}. ` + d.advice);
+    } else {
+      txErr('AI call failed.');
+      await speak('The sleep analysis module is unreachable right now. Based on your glucose reading, please follow your usual protocol and check before sleeping.');
+    }
+    await offerMoreHelp();
+  }
+};
+
+// ── Post-flow offer ──────────────────────────────────────────
+async function offerMoreHelp() {
+  clearDataPanel();
+  S.data = {};
+  setHudState('standby');
+
+  const q = `Is there anything else I can assist you with, ${S.userName}?`;
+  txAI(q);
+  await speak(q);
+  listen(async raw => {
+    const tl = (raw||'').toLowerCase();
+    if (/yes|yeah|sure|yep|please|another|more|actually/.test(tl)) {
+      enterMenu();
+    } else if (/no|nope|that's all|done|goodbye|bye|nothing|fine/.test(tl)) {
+      const farewell = `Understood. Take care, ${S.userName}. DIABANION signing off.`;
+      txAI(farewell);
+      txSys('Session ended.');
+      await speak(farewell);
+      setHudState('standby');
+      setQuestion('Session complete. Refresh to restart.');
+    } else {
+      enterMenu();
+    }
+  });
+}
+
+// ── Menu ─────────────────────────────────────────────────────
+async function enterMenu() {
+  S.flow = null;
+  S.data = {};
+  S.step = 0;
+  S.phase = 'MENU';
+  setHudState('standby');
+
+  const greeting = timeGreeting();
+  const q = `${greeting}. What would you like to do? You can say: log my morning check-in, log a glucose reading, log a meal, get AI advice, log an insulin dose, or run a bedtime check.`;
+  txAI(q);
+  await speak(q);
+  listen(detectIntent);
+}
+
+async function detectIntent(raw) {
+  const tl = (raw || '').toLowerCase();
+
+  if (raw === '__timeout__' || raw === '__error__') {
+    await speak('I did not catch that. What would you like to do? Morning check-in, glucose, meal, advice, insulin, or bedtime check?');
+    listen(detectIntent);
+    return;
+  }
+
+  if (/goodbye|bye|exit|quit|close|shut down/.test(tl)) {
+    const farewell = `DIABANION signing off. Take care, ${S.userName}.`;
+    txAI(farewell);
+    await speak(farewell);
+    setHudState('standby');
+    setQuestion('DIABANION offline. Refresh to restart.');
+    return;
+  }
+
+  const match = INTENTS.find(i => i.rx.test(tl));
+  if (!match) {
+    await speak(`I did not quite catch that. You can log a morning check-in, glucose, meal, insulin, get AI advice, or run a bedtime check.`);
+    listen(detectIntent);
+    return;
+  }
+
+  S.flow = match.flow;
+  S.data = {};
+  currentSteps = FLOWS[match.flow];
+  stepIdx = 0;
+
+  const openings = {
+    NIGHT:   `Opening your morning check-in log. Let us begin.`,
+    GLUCOSE: `Glucose reading — ready when you are.`,
+    MEAL:    `Opening the meal log. Let us go.`,
+    AI:      `Connecting to the AI analysis module.`,
+    INSULIN: `Logging an insulin dose. Ready.`,
+    BEDTIME: `Running a bedtime safety check. I will guide you through it.`,
+  };
+
+  const msg = openings[match.flow] || `Starting ${match.label}.`;
+  txSys(`→ Flow: ${match.flow}`);
+  txAI(msg);
+  await speak(msg);
+  await runStep();
+}
+
+// ── Boot / Session Start ─────────────────────────────────────
+function timeGreeting() {
+  const h = new Date().getHours();
+  const name = S.userName ? `, ${S.userName}` : '';
+  if (h < 12) return `Good morning${name}`;
+  if (h < 17) return `Good afternoon${name}`;
+  if (h < 21) return `Good evening${name}`;
+  return `Good night${name}`;
+}
+
+async function identify(raw) {
+  const tl = (raw || '').toLowerCase().trim();
+
+  if (raw === '__timeout__' || raw === '__error__') {
+    await speak('Please state your user ID to proceed.');
+    listen(identify);
+    return;
+  }
+
+  const num = parseNum(raw);
+  if (!num || num < 1) {
+    await speak('I need a valid user ID — a number. Could you try that again?');
+    listen(identify);
+    return;
+  }
+
+  S.userId = Math.round(num);
+  setHudState('processing');
+  setQuestion('Verifying user…');
+  txSys(`Looking up user ID ${S.userId}…`);
+
+  const res = await api('GET', `/users/${S.userId}`);
+  if (res.ok) {
+    S.userName = res.data.name ? res.data.name.split(' ')[0] : 'there';
+    addDataRow('User', res.data.name, '');
+    addDataRow('ID', S.userId, '');
+
+    const greeting = timeGreeting();
+    const welcome = `${greeting}. DIABANION is online and ready. What would you like to do today? You can log your morning check-in, a glucose reading, a meal, an insulin dose, get AI advice, or run a bedtime check.`;
+    txOk(`User identified: ${res.data.name} (ID ${S.userId})`);
+    txAI(welcome);
+    await speak(welcome);
+    S.phase = 'MENU';
+    listen(detectIntent);
+  } else {
+    txErr(`User ${S.userId} not found.`);
+    await speak(`I could not find user ID ${S.userId}. Please check and try again.`);
+    S.userId = null;
+    listen(identify);
+  }
+}
+
+async function startSession() {
+  $('boot-overlay').classList.add('hidden');
+
+  // Preload voices
+  if (speechSynthesis.getVoices().length === 0) {
+    await new Promise(r => { speechSynthesis.onvoiceschanged = r; setTimeout(r, 1000); });
+  }
+
+  const intro = 'DIABANION systems online. Please state your user ID to begin.';
+  txSys('DIABANION v2.0 — session started');
+  txAI(intro);
+  setQuestion(intro);
+  await speak(intro);
+  S.phase = 'IDENTIFY';
+  listen(identify);
+}
+
+function resetSession() {
+  stopListening();
+  speechSynthesis.cancel();
+  S.userId = null; S.userName = null; S.phase = 'BOOT'; S.flow = null; S.data = {}; S.retries = 0;
+  clearDataPanel();
+  $('transcript-log').innerHTML = '';
+  $('heard-text').textContent = '—';
+  setHudState('standby');
+  setQuestion('');
+  location.reload();
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Init ─────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const hasVoice = !!SRCtor;
+  const logs = ['LOADING SUBSYSTEMS...','VOICE ENGINE READY...','AI MODULE LINKED...','INTERFACE INITIALISED.'];
+  let i = 0;
+  const tick = () => {
+    $('boot-log').textContent = logs[i++] || 'READY.';
+    if (i < logs.length) setTimeout(tick, 420);
+    else {
+      if (!hasVoice) {
+        $('boot-compat').style.display = 'block';
+        $('boot-log').textContent = 'VOICE API NOT DETECTED.';
+      } else {
+        $('boot-key-wrap').style.display = 'flex';
+        $('boot-start-btn').style.display = 'inline-block';
+        $('boot-log').textContent = 'ALL SYSTEMS NOMINAL.';
+      }
+    }
+  };
+  setTimeout(tick, 600);
+
+  // Preload voices early
+  speechSynthesis.getVoices();
+  speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+});
+</script>
+</body>
+</html>
