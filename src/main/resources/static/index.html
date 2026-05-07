@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diabetes AI Agent</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────────────── -->
+<header>
+  <h1>Diabetes <span>AI Agent</span></h1>
+  <div class="config-bar">
+    <label>API KEY
+      <input id="apiKey" type="password" value="diabetes-local-dev-key" autocomplete="off">
+    </label>
+    <label>USER ID
+      <input id="userId" type="number" placeholder="auto-filled on create">
+    </label>
+    <span id="userBadge"></span>
+    <a href="/voice.html" style="
+      padding: 6px 14px;
+      background: rgba(129,140,248,0.15);
+      border: 1px solid rgba(129,140,248,0.4);
+      border-radius: 20px;
+      color: #a5b4fc;
+      font-size: 0.82rem;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.2s;
+    " onmouseover="this.style.background='rgba(129,140,248,0.28)'"
+       onmouseout="this.style.background='rgba(129,140,248,0.15)'">
+      🎙️ Voice Mode
+    </a>
+  </div>
+</header>
+
+<!-- ── Tab Navigation ──────────────────────────────────────────────────── -->
+<nav class="tabs">
+  <button class="tab-btn active" onclick="showTab('user', this)">👤 User</button>
+  <button class="tab-btn" onclick="showTab('dashboard', this)">📊 Dashboard</button>
+  <button class="tab-btn" onclick="showTab('preferences', this)">🍽️ Food Prefs</button>
+  <button class="tab-btn" onclick="showTab('glucose', this)">🩸 Glucose</button>
+  <button class="tab-btn" onclick="showTab('insulin', this)">💉 Insulin</button>
+  <button class="tab-btn" onclick="showTab('meal', this)">🥗 Meal</button>
+  <button class="tab-btn" onclick="showTab('exercise', this)">🏃 Exercise</button>
+  <button class="tab-btn" onclick="showTab('night', this)">🌙 Night Log</button>
+  <button class="tab-btn" onclick="showTab('bedtime', this)">🛏️ Bedtime</button>
+  <button class="tab-btn" onclick="showTab('cgm', this)">📡 CGM Live</button>
+  <button class="tab-btn" onclick="showTab('ai', this)">🤖 AI Suggest</button>
+  <button class="tab-btn" onclick="showTab('report', this)">📋 Report</button>
+</nav>
+
+<main>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- USER TAB                                                              -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-user" class="tab-panel active">
+  <div class="card">
+    <h2>Create New User</h2>
+    <p class="hint">Create a profile first. The User ID will be auto-filled in the top bar after creation.</p>
+    <div class="form-grid">
+      <label>NAME *<input id="u-name" placeholder="Yash"></label>
+      <label>EMAIL<input id="u-email" type="email" placeholder="yash@example.com"></label>
+      <label>WEIGHT (kg) *<input id="u-weight" type="number" step="0.1" placeholder="72"></label>
+      <label>ACTIVITY LEVEL *
+        <select id="u-activity">
+          <option>SEDENTARY</option>
+          <option>LIGHTLY_ACTIVE</option>
+          <option selected>MODERATELY_ACTIVE</option>
+          <option>VERY_ACTIVE</option>
+          <option>ATHLETE</option>
+        </select>
+      </label>
+      <label>DIET TYPE
+        <select id="u-diet">
+          <option value="">-- none selected --</option>
+          <option>NON_VEGETARIAN</option>
+          <option>VEGETARIAN</option>
+          <option>EGGETARIAN</option>
+          <option>VEGAN</option>
+          <option>PESCATARIAN</option>
+        </select>
+      </label>
+      <label>INSULIN : CARB RATIO<input id="u-icr" type="number" placeholder="15 (means 1u covers 15g)"></label>
+      <label>TARGET GLUCOSE (mmol/L)<input id="u-tg" type="number" placeholder="6"></label>
+    </div>
+    <div class="btn-row">
+      <button onclick="createUser()">Create User</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <h3>Fetch Existing User</h3>
+    <p class="hint">Enter a User ID in the top bar then click below.</p>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="getUser()">Get User by ID</button>
+    </div>
+
+    <div id="res-user" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- DASHBOARD TAB                                                         -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-dashboard" class="tab-panel">
+  <div class="card">
+    <h2>📊 Today's Overview</h2>
+    <p class="hint">Live snapshot of your current status — glucose, insulin, last meal and hypo risk. Refreshes each time you open this tab.</p>
+
+    <div id="dashboard-night-status"></div>
+
+    <div class="dashboard-grid" id="dashboard-grid">
+      <div class="stat-card" style="grid-column:1/-1;color:#94a3b8;font-size:0.85rem;text-align:center;padding:20px">
+        Enter your User ID in the top bar and click Refresh.
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="loadDashboard()">↻ Refresh Dashboard</button>
+      <button class="btn-secondary" onclick="loadStats()">📈 My Stats</button>
+    </div>
+
+    <!-- DKA alert — shown when glucose > 14 mmol/L -->
+    <div id="dka-alert" style="display:none" class="dka-alert">
+      Glucose is above 14 mmol/L — consider checking blood ketones.
+    </div>
+
+    <!-- Stats section — loaded on demand -->
+    <div id="stats-section" style="display:none">
+      <div class="stats-header">My Glucose Stats</div>
+      <div id="stats-grid" class="stats-grid"></div>
+      <div id="stats-insufficient" style="display:none" class="hint" style="margin-top:8px">
+        Not enough readings yet (need at least 7). Keep logging your glucose readings.
+      </div>
+    </div>
+
+    <div id="res-dashboard" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- FOOD PREFERENCES TAB                                                  -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-preferences" class="tab-panel">
+  <div class="card">
+    <h2>Food Preferences per Meal</h2>
+    <p class="hint">
+      Set preferences for each meal type separately — the AI uses these when suggesting food.
+      Calling this again for the same meal type <strong>updates</strong> the existing preference.
+    </p>
+    <div class="form-grid">
+      <label>MEAL TYPE *
+        <select id="fp-mealType">
+          <option>BREAKFAST</option>
+          <option>LUNCH</option>
+          <option>DINNER</option>
+          <option>SNACK</option>
+        </select>
+      </label>
+      <label>PREFERRED FOODS<input id="fp-preferred" placeholder="oats, eggs, banana, peanut butter"></label>
+      <label>AVOID (allergies / dislikes)<input id="fp-avoid" placeholder="gluten, processed sugar, dairy"></label>
+      <label>CUISINE PREFERENCE<input id="fp-cuisine" placeholder="South Indian, Mediterranean..."></label>
+      <label class="full-width">NOTES<input id="fp-notes" placeholder="prefer high protein, avoid heavy carbs in morning..."></label>
+    </div>
+    <div class="btn-row">
+      <button onclick="upsertPreference()">Save / Update Preference</button>
+      <button class="btn-secondary" onclick="getPreferences()">View All My Preferences</button>
+    </div>
+    <div id="res-prefs" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- DAILY STATUS TAB                                                      -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-daily" class="tab-panel">
+  <div class="card">
+    <h2>Daily Status</h2>
+    <p class="hint">Check this every morning. If the night log is not done, complete it before other entries.</p>
+    <div class="btn-row">
+      <button onclick="getDailyStatus()">Check My Status</button>
+    </div>
+    <div id="status-card" style="display:none"></div>
+    <div id="res-daily" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- NIGHT LOG TAB — read-only CGM summary (no manual entry)              -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-night" class="tab-panel">
+  <div class="card">
+    <h2>🌙 Overnight CGM Summary</h2>
+    <p class="hint">
+      Your overnight glucose data is read <strong>automatically from your CGM</strong> (10:00 PM → 7:30 AM).
+      No manual entry needed — the sensor already has the data.
+    </p>
+
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="loadOvernightSummary()">↻ Load Last Night's Data</button>
+    </div>
+
+    <div id="overnight-result" style="margin-top:16px"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- GLUCOSE TAB                                                           -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-glucose" class="tab-panel">
+  <div class="card">
+    <h2>Log Glucose Reading</h2>
+    <p class="hint">Log each reading as it happens during the day. The AI uses the most recent reading and the 2-hour window.</p>
+    <div class="form-grid">
+      <label>GLUCOSE VALUE (mmol/L) *<input id="g-value" type="number" step="0.1" placeholder="7.2"></label>
+      <label>WHEN WAS THIS READING? *
+        <select id="g-tag">
+          <option>FASTING</option>
+          <option>PRE_MEAL</option>
+          <option>POST_MEAL</option>
+          <option>BEDTIME</option>
+          <option>RANDOM</option>
+          <option>EXERCISE</option>
+        </select>
+      </label>
+      <label class="full-width">DATE & TIME OF READING
+        <input id="g-time" type="datetime-local">
+        <span style="font-size:0.7rem;color:#94a3b8;margin-top:2px">Leave blank to use current time. Change this to backdate an old reading.</span>
+      </label>
+      <label class="full-width">NOTES<input id="g-notes" placeholder="felt dizzy, headache..."></label>
+    </div>
+    <div class="btn-row">
+      <button onclick="logGlucose()">Log Reading</button>
+    </div>
+    <div id="res-glucose" class="success-card"></div>
+  </div>
+
+  <!-- Ketone log card -->
+  <div class="card" style="margin-top:16px">
+    <h2>Log Ketone Reading</h2>
+    <p class="hint">
+      Check ketones when glucose is persistently above 14 mmol/L, or when you feel unwell.
+      Normal is below 0.6 mmol/L. Above 3.0 mmol/L requires urgent medical attention.
+    </p>
+    <div class="form-grid">
+      <label>KETONE VALUE (mmol/L) *
+        <input id="k-value" type="number" step="0.1" placeholder="0.3">
+      </label>
+      <label class="full-width">NOTES
+        <input id="k-notes" placeholder="glucose was 16 for 2 hours, felt tired…">
+      </label>
+    </div>
+    <div class="btn-row">
+      <button onclick="logKetone()">Log Ketones</button>
+      <button class="btn-secondary" onclick="loadLatestKetone()">View Latest</button>
+    </div>
+    <div id="res-ketone" class="ketone-result"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- INSULIN TAB                                                           -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-insulin" class="tab-panel">
+  <div class="card">
+    <h2>Log Insulin Dose</h2>
+    <p class="hint">Log each dose as it happens. The AI uses your last dose to understand how much insulin is active.</p>
+    <div class="form-grid">
+      <label>UNITS *<input id="i-units" type="number" step="0.5" placeholder="4"></label>
+      <label>TYPE *
+        <select id="i-type">
+          <option>RAPID_ACTING</option>
+          <option>LONG_ACTING</option>
+        </select>
+      </label>
+      <label class="full-width">DATE & TIME TAKEN
+        <input id="i-time" type="datetime-local">
+        <span style="font-size:0.7rem;color:#94a3b8;margin-top:2px">Leave blank to use current time. Backdate if you forgot to log immediately.</span>
+      </label>
+      <label class="full-width">NOTES<input id="i-notes" placeholder="before lunch..."></label>
+    </div>
+    <div class="btn-row">
+      <button onclick="logInsulin()">Log Dose</button>
+    </div>
+    <div id="res-insulin" class="success-card"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- MEAL TAB                                                              -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-meal" class="tab-panel">
+  <div class="card">
+    <h2>Log a Meal</h2>
+    <p class="hint">Log what you ate with carbs and protein. Over time this helps detect which meals cause glucose spikes.</p>
+    <div class="form-grid">
+      <label>MEAL NAME *<input id="m-name" placeholder="Rice and dal, chicken wrap..."></label>
+      <label>MEAL TYPE *
+        <select id="m-type">
+          <option>BREAKFAST</option>
+          <option>LUNCH</option>
+          <option>DINNER</option>
+          <option>SNACK</option>
+        </select>
+      </label>
+      <label>CARBS (g)<input id="m-carbs" type="number" step="1" placeholder="45"></label>
+      <label>PROTEIN (g)<input id="m-protein" type="number" step="1" placeholder="20"></label>
+      <label class="full-width">DATE & TIME OF MEAL
+        <input id="m-time" type="datetime-local">
+        <span style="font-size:0.7rem;color:#94a3b8;margin-top:2px">Leave blank to use current time. Backdate if you forgot to log immediately.</span>
+      </label>
+      <label class="full-width">NOTES<input id="m-notes" placeholder="home cooked, restaurant portion..."></label>
+    </div>
+    <div class="btn-row">
+      <button onclick="logMeal()">Log Meal</button>
+    </div>
+    <div id="res-meal" class="success-card"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- EXERCISE TAB                                                          -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-exercise" class="tab-panel">
+  <div class="card">
+    <h2>🏃 Exercise Log</h2>
+    <p class="hint">
+      Exercise is the most unpredictable glucose variable in T1D. Log every session here —
+      the app will warn you about overnight hypo risk and adjust the AI's bedtime advice.
+      <strong>Aerobic exercise (running, cycling) can cause a silent crash 6–12 hours later.</strong>
+    </p>
+
+    <div class="ex-type-explainer">
+      <div class="ex-type-card aerobic-card">
+        <strong>AEROBIC</strong>
+        <span>Running · Cycling · Swimming · Rowing</span>
+        <span class="ex-risk-tag">⬇ Glucose drops during AND up to 24h after</span>
+      </div>
+      <div class="ex-type-card anaerobic-card">
+        <strong>ANAEROBIC</strong>
+        <span>Weights · Sprints · HIIT · Climbing</span>
+        <span class="ex-risk-tag">⬆⬇ Spike first, delayed crash 6–12h later</span>
+      </div>
+      <div class="ex-type-card mixed-card">
+        <strong>MIXED</strong>
+        <span>Football · Basketball · Martial Arts</span>
+        <span class="ex-risk-tag">Both effects combined</span>
+      </div>
+    </div>
+
+    <div class="form-grid" style="margin-top:20px">
+      <label>EXERCISE TYPE *
+        <select id="ex-type">
+          <option value="AEROBIC">AEROBIC — running, cycling, swimming</option>
+          <option value="ANAEROBIC">ANAEROBIC — weights, sprints, HIIT</option>
+          <option value="MIXED">MIXED — football, basketball, martial arts</option>
+        </select>
+      </label>
+      <label>INTENSITY *
+        <select id="ex-intensity">
+          <option value="LOW">LOW — walking, light yoga</option>
+          <option value="MODERATE">MODERATE — brisk walk, light cycling</option>
+          <option value="HIGH">HIGH — running, intense gym session</option>
+        </select>
+      </label>
+      <label>DURATION (minutes) *
+        <input id="ex-duration" type="number" min="1" max="480" placeholder="45">
+      </label>
+      <label>WHEN? (leave blank = now)
+        <input id="ex-time" type="datetime-local">
+      </label>
+      <label class="full-width">NOTES
+        <input id="ex-notes" placeholder="5km run, glucose was 8.2 before, felt strong...">
+      </label>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="logExercise()">Log Exercise</button>
+      <button class="btn-secondary" onclick="loadLatestExercise()">Load Latest</button>
+    </div>
+
+    <div id="res-exercise"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- BEDTIME TAB                                                           -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-bedtime" class="tab-panel">
+  <div class="card">
+    <h2>🛏️ Bedtime — Sleep Safely Tonight</h2>
+    <p class="hint">
+      The biggest T1D challenge at night is going low while asleep.
+      Log your glucose and last meal here — the AI will tell you whether it's safe to sleep
+      and whether you need a snack. <strong>Over time it learns your personal overnight patterns.</strong>
+    </p>
+
+    <!-- Auto advice generated nightly at 10:30 PM EST -->
+    <div id="bt-auto-section" style="display:none;margin-bottom:20px">
+      <div id="bt-auto-header" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <span style="font-size:0.82rem;font-weight:600;color:#6d28d9">🤖 Tonight's Auto Advice — 10:30 PM</span>
+        <span id="bt-auto-time" style="font-size:0.75rem;color:#94a3b8"></span>
+      </div>
+      <div id="bt-auto-risk" style="display:none;padding:8px 12px;border-radius:8px;border:1px solid;margin-bottom:8px;font-size:0.82rem;font-weight:600"></div>
+      <div id="bt-auto-cards"></div>
+    </div>
+    <div class="divider" id="bt-divider" style="display:none"></div>
+
+    <div id="bt-autofill-notice" style="display:none" class="hint">
+      Meal timing and carbs were auto-filled from your last logged meal. Adjust if needed.
+    </div>
+
+    <div class="form-grid">
+      <label>CURRENT GLUCOSE (mmol/L) *
+        <input id="bt-glucose" type="number" step="0.1" placeholder="8.0">
+      </label>
+      <label>MINUTES SINCE LAST MEAL
+        <input id="bt-mins" type="number" placeholder="auto-filled from last meal">
+        <span style="font-size:0.7rem;color:#94a3b8;margin-top:2px">Leave blank to auto-compute</span>
+      </label>
+      <label>LAST MEAL CARBS (g)
+        <input id="bt-carbs" type="number" step="1" placeholder="auto-filled from last meal">
+      </label>
+      <label>LAST MEAL NAME
+        <input id="bt-meal" placeholder="rice and dal, chicken wrap…">
+      </label>
+      <label class="full-width">NOTES
+        <input id="bt-notes" placeholder="exercised today, feeling stressed, had a late dinner…">
+      </label>
+      <label class="full-width">
+        <div class="checkbox-row">
+          <input type="checkbox" id="bt-alcohol">
+          <span>Had alcohol today</span>
+          <span class="checkbox-hint">— alcohol raises overnight hypo risk</span>
+        </div>
+      </label>
+    </div>
+
+    <button id="btn-bedtime" class="btn-ai" onclick="getBedtimeAdvice()"
+            style="background:#6d28d9">Get Sleep Advice</button>
+
+    <div id="bt-prediction" class="bt-prediction" style="display:none"></div>
+
+    <div id="bt-advice" class="ai-advice">
+      <div id="bt-advice-cards"></div>
+      <div id="bt-token-info" class="token-info"></div>
+    </div>
+
+    <div id="res-bedtime" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- CGM LIVE TAB                                                          -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-cgm" class="tab-panel">
+  <div class="card">
+    <h2>📡 CGM Live — Continuous Glucose Data</h2>
+    <p class="hint">
+      Pulls the last 24 hours of real-time sensor readings from Nightscout.
+      Each sync fetches new readings and shows hourly lows, averages, and highs.
+    </p>
+
+    <div id="cgm-last-sync" class="hint" style="margin-bottom:12px"></div>
+
+    <div class="btn-row">
+      <button id="btn-cgm-sync" onclick="syncCgm()">⬇ Sync CGM Data</button>
+    </div>
+
+    <div id="cgm-summary" style="display:none" class="dashboard-grid" style="margin-top:16px">
+      <div class="stat-card" id="cgm-stat-new"></div>
+      <div class="stat-card" id="cgm-stat-total"></div>
+      <div class="stat-card" id="cgm-stat-range"></div>
+    </div>
+
+    <div id="cgm-table-wrap" style="display:none;margin-top:20px">
+      <h3 style="margin-bottom:10px;font-size:0.95rem;color:#94a3b8">Last 24 Hours — Hourly Breakdown (Eastern Time)</h3>
+      <table class="cgm-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Hour (EST)</th>
+            <th>Low</th>
+            <th>Avg</th>
+            <th>High</th>
+            <th>Readings</th>
+          </tr>
+        </thead>
+        <tbody id="cgm-table-body"></tbody>
+      </table>
+    </div>
+
+    <div id="res-cgm" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- AI SUGGEST TAB                                                        -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-ai" class="tab-panel">
+  <div class="card">
+    <h2>🤖 AI Nutritionist Suggestion</h2>
+    <p class="hint">
+      The AI reads your current glucose, last night's data, insulin history, food preferences,
+      and 30-day patterns. <strong>Never suggests insulin.</strong>
+    </p>
+
+    <div id="ai-glucose-card" class="ai-glucose-card">
+      <div class="ai-glucose-inner">
+        <span class="ai-glucose-label">Current glucose the AI will use</span>
+        <span id="ai-glucose-value" class="ai-glucose-value">—</span>
+        <span id="ai-glucose-meta" class="ai-glucose-meta"></span>
+      </div>
+      <button class="btn-secondary" onclick="fetchCurrentGlucose()" style="font-size:0.78rem;padding:6px 12px">Refresh</button>
+    </div>
+
+    <!-- Step 1: Meal type -->
+    <div class="form-grid" style="margin-bottom:0">
+      <label>MEAL TYPE *
+        <select id="ai-mealType" onchange="onMealTypeChange()">
+          <option value="">— Select meal type —</option>
+          <option>BREAKFAST</option>
+          <option>LUNCH</option>
+          <option>DINNER</option>
+          <option>SNACK</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- Step 2: Timing choice -->
+    <div id="ai-timing-choice" style="display:none" class="timing-choice">
+      <p class="timing-label">When are you eating?</p>
+      <div class="timing-buttons">
+        <button id="btn-already-ate" class="timing-btn" onclick="chooseMealTiming('already_ate')">
+          Already Ate
+        </button>
+        <button id="btn-before-eating" class="timing-btn" onclick="chooseMealTiming('before_eating')">
+          Before Eating
+        </button>
+      </div>
+    </div>
+
+    <!-- Retrieved meal card (already ate + meal found in DB) -->
+    <div id="ai-retrieved-meal" style="display:none" class="retrieved-meal-card"></div>
+
+    <!-- No meal logged today warning -->
+    <div id="ai-no-meal-warn" style="display:none" class="no-meal-warn"></div>
+
+    <!-- Meal description (before eating, or already ate but no DB entry) -->
+    <div id="ai-desc-section" style="display:none" class="form-grid" style="margin-top:12px">
+      <label class="full-width">MEAL DESCRIPTION *
+        <input id="ai-desc" placeholder="rice and chicken curry, oats with banana...">
+      </label>
+    </div>
+
+    <!-- Notes — shown after timing is chosen -->
+    <div id="ai-notes-section" style="display:none" class="form-grid">
+      <label class="full-width">EXTRA NOTES
+        <input id="ai-notes" placeholder="going for a walk after, feeling tired, had a stressful day...">
+      </label>
+    </div>
+
+    <!-- Hidden context — auto-set by chooseMealTiming() -->
+    <input type="hidden" id="ai-context" value="">
+
+    <button id="btn-ai" class="btn-ai" onclick="getAiSuggestion()" style="display:none">Get AI Advice</button>
+
+    <div id="hypo-risk-badge" class="hypo-risk-badge"></div>
+
+    <div id="exercise-alert" class="exercise-alert"></div>
+
+    <div id="hypo-prediction" style="display:none;padding:10px 14px;border-radius:8px;border:1px solid;margin-bottom:10px;font-size:0.85rem;font-weight:600"></div>
+
+    <div id="ai-advice" class="ai-advice">
+      <div id="ai-advice-cards"></div>
+      <div id="ai-token-info" class="token-info"></div>
+    </div>
+
+    <div id="res-ai-error" class="response"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<!-- WEEKLY REPORT TAB                                                     -->
+<!-- ══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-report" class="tab-panel">
+  <div class="card">
+    <h2>📋 Weekly Doctor Report</h2>
+    <p class="hint">
+      Generates a 7-day summary of your glucose, insulin, meals, exercise, and overnight data.
+      Share with your endocrinologist or review yourself. Includes an AI-written clinical narrative.
+    </p>
+    <div class="btn-row">
+      <button id="btn-generate-report" onclick="generateReport()">Generate This Week's Report</button>
+      <button class="btn-secondary" onclick="window.print()" id="btn-print-report" style="display:none">🖨 Print / Save PDF</button>
+    </div>
+    <div id="report-loading" style="display:none;margin-top:16px;color:#64748b;font-size:0.88rem">
+      Aggregating data and generating AI narrative — this takes a few seconds…
+    </div>
+  </div>
+
+  <!-- Report output — hidden until generated -->
+  <div id="report-output" style="display:none" class="report-document">
+
+    <div class="report-header">
+      <div class="report-title">T1D Weekly Report</div>
+      <div class="report-meta-grid">
+        <div><span class="report-meta-label">PATIENT</span><span id="rp-name" class="report-meta-val"></span></div>
+        <div><span class="report-meta-label">PERIOD</span><span id="rp-period" class="report-meta-val"></span></div>
+        <div><span class="report-meta-label">GENERATED</span><span id="rp-date" class="report-meta-val"></span></div>
+      </div>
+    </div>
+
+    <!-- Glucose -->
+    <div class="report-section">
+      <div class="report-section-title">📊 Glucose Control</div>
+      <div id="rp-glucose-insufficient" style="display:none" class="report-insufficient">
+        Insufficient glucose data this week (fewer than 3 readings logged).
+      </div>
+      <div id="rp-glucose-data">
+        <div class="report-tir-bar-wrap">
+          <div class="report-tir-bar">
+            <div id="rp-tir-below" class="rtir-below" title="Below range"></div>
+            <div id="rp-tir-in"    class="rtir-in"    title="In range"></div>
+            <div id="rp-tir-above" class="rtir-above" title="Above range"></div>
+          </div>
+          <div class="report-tir-legend">
+            <span class="rtir-dot below"></span>Below range &lt;3.9
+            <span class="rtir-dot in" style="margin-left:12px"></span>In range 3.9–10.0
+            <span class="rtir-dot above" style="margin-left:12px"></span>Above range &gt;10.0
+          </div>
+        </div>
+        <div class="report-stat-grid">
+          <div class="report-stat"><div class="rs-label">AVG GLUCOSE</div><div id="rp-avg" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">TIME IN RANGE</div><div id="rp-tir" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">BELOW RANGE</div><div id="rp-below" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">ABOVE RANGE</div><div id="rp-above" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">VARIABILITY (CV)</div><div id="rp-cv" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">TOTAL READINGS</div><div id="rp-readings" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">LOWEST</div><div id="rp-low" class="rs-value rs-red"></div></div>
+          <div class="report-stat"><div class="rs-label">HIGHEST</div><div id="rp-high" class="rs-value rs-orange"></div></div>
+          <div class="report-stat"><div class="rs-label">HYPO EVENTS</div><div id="rp-hypos" class="rs-value rs-red"></div></div>
+          <div class="report-stat"><div class="rs-label">HYPER EVENTS</div><div id="rp-hypers" class="rs-value rs-orange"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overnight -->
+    <div class="report-section">
+      <div class="report-section-title">🌙 Overnight</div>
+      <div class="report-stat-grid">
+        <div class="report-stat"><div class="rs-label">CHECK-INS</div><div id="rp-night-checkins" class="rs-value"></div></div>
+        <div class="report-stat"><div class="rs-label">NIGHT LOWS</div><div id="rp-night-lows" class="rs-value rs-red"></div></div>
+        <div class="report-stat"><div class="rs-label">NIGHT HIGHS</div><div id="rp-night-highs" class="rs-value rs-orange"></div></div>
+        <div class="report-stat"><div class="rs-label">AVG WAKE-UP</div><div id="rp-wakeup" class="rs-value"></div></div>
+      </div>
+    </div>
+
+    <!-- Insulin + Meals + Exercise + Ketones (2-column) -->
+    <div class="report-columns">
+      <div class="report-section">
+        <div class="report-section-title">💉 Insulin</div>
+        <div class="report-stat-grid report-stat-grid-2">
+          <div class="report-stat"><div class="rs-label">TOTAL DOSES</div><div id="rp-doses" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">AVG RAPID/DAY</div><div id="rp-rapid" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">AVG LONG/DAY</div><div id="rp-long" class="rs-value"></div></div>
+        </div>
+      </div>
+      <div class="report-section">
+        <div class="report-section-title">🥗 Meals</div>
+        <div class="report-stat-grid report-stat-grid-2">
+          <div class="report-stat"><div class="rs-label">MEALS LOGGED</div><div id="rp-meals" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">AVG CARBS</div><div id="rp-carbs" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">MOST LOGGED</div><div id="rp-meal-type" class="rs-value"></div></div>
+        </div>
+      </div>
+      <div class="report-section">
+        <div class="report-section-title">🏃 Exercise</div>
+        <div class="report-stat-grid report-stat-grid-2">
+          <div class="report-stat"><div class="rs-label">SESSIONS</div><div id="rp-ex-sessions" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">TOTAL MINUTES</div><div id="rp-ex-mins" class="rs-value"></div></div>
+          <div class="report-stat rs-full"><div class="rs-label">BREAKDOWN</div><div id="rp-ex-summary" class="rs-value" style="font-size:0.85rem"></div></div>
+        </div>
+      </div>
+      <div class="report-section" id="rp-ketone-section">
+        <div class="report-section-title">🔬 Ketones</div>
+        <div class="report-stat-grid report-stat-grid-2">
+          <div class="report-stat"><div class="rs-label">READINGS</div><div id="rp-ketones" class="rs-value"></div></div>
+          <div class="report-stat"><div class="rs-label">HIGHEST</div><div id="rp-ketone-high" class="rs-value"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Narrative -->
+    <div class="report-section report-narrative-section">
+      <div class="report-section-title">🤖 Clinical Summary</div>
+      <div id="rp-narrative" class="report-narrative"></div>
+    </div>
+
+  </div>
+</div>
+
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
